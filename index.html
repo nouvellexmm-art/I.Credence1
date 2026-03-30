@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Credence (Rebuild)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{--bg:#070a12;--card:#0c1220;--muted:#9aa4b2;--text:#e7eefc;--acc:#38bdf8;--danger:#fb7185;--ok:#34d399;--line:rgba(255,255,255,.08)}
+    *{box-sizing:border-box} body{margin:0;font-family:'DM Sans',system-ui,-apple-system,Segoe UI,Roboto,Arial;background:radial-gradient(1000px 500px at 10% 10%,rgba(56,189,248,.12),transparent),radial-gradient(900px 500px at 90% 40%,rgba(52,211,153,.10),transparent),var(--bg);color:var(--text)}
+    .wrap{max-width:1100px;margin:0 auto;padding:24px}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+    .brand{font-weight:800;letter-spacing:.2px}
+    .pill{border:1px solid var(--line);background:rgba(255,255,255,.03);padding:8px 10px;border-radius:999px;color:var(--muted);font-size:12px}
+    .grid{display:grid;grid-template-columns:360px 1fr;gap:16px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+    .card{border:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.01));border-radius:14px;padding:14px}
+    h2{margin:0 0 10px 0;font-size:16px}
+    label{display:block;color:var(--muted);font-size:12px;margin-top:10px;margin-bottom:6px}
+    input,select,textarea{width:100%;padding:10px 11px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--text);outline:none}
+    textarea{min-height:90px;resize:vertical}
+    .row{display:flex;gap:10px}
+    .row>*{flex:1}
+    button{cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);border-radius:10px;padding:10px 12px;font-weight:700}
+    button.primary{background:linear-gradient(135deg,rgba(56,189,248,.22),rgba(99,102,241,.18));border-color:rgba(56,189,248,.35)}
+    button.danger{background:rgba(251,113,133,.08);border-color:rgba(251,113,133,.35)}
+    .muted{color:var(--muted);font-size:12px}
+    .list{display:grid;gap:10px}
+    .hub{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .hub strong{display:block}
+    .hub small{display:block;color:var(--muted)}
+    .hidden{display:none !important}
+    .toast{position:fixed;right:18px;bottom:18px;max-width:360px;z-index:50}
+    .toast .t{border:1px solid var(--line);background:rgba(12,18,32,.92);padding:10px 12px;border-radius:12px;margin-top:10px}
+    .t.ok{border-color:rgba(52,211,153,.35)}
+    .t.err{border-color:rgba(251,113,133,.45)}
+    .t.info{border-color:rgba(56,189,248,.35)}
+    code{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;color:#c7d2fe}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <div class="brand">Credence Rebuild</div>
+        <div class="muted">Supabase shared hubs + AI (OpenAI + Claude via model switch)</div>
+      </div>
+      <div class="pill" id="authPill">Signed out</div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Auth</h2>
+        <div class="muted">Set <code>window.SUPABASE_URL</code> and <code>window.SUPABASE_ANON_KEY</code> (or hardcode) before deploying.</div>
+
+        <label>Role</label>
+        <select id="roleSel">
+          <option value="teacher">Teacher</option>
+          <option value="student">Student</option>
+        </select>
+
+        <div style="margin-top:10px" class="row">
+          <button class="primary" id="btnSignIn">Sign in with Google</button>
+          <button class="danger" id="btnSignOut">Sign out</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Hubs</h2>
+        <div class="muted" id="hubHint">Sign in to see hubs.</div>
+
+        <div id="teacherTools" class="hidden">
+          <label>Create hub (teacher)</label>
+          <input id="hubName" placeholder="e.g. Grade 9 Homeroom" />
+          <button class="primary" id="btnCreateHub" style="margin-top:10px;width:100%">Create hub</button>
+        </div>
+
+        <div id="studentTools" class="hidden">
+          <label>Join with code (student)</label>
+          <input id="joinCode" placeholder="Enter join code" />
+          <button class="primary" id="btnJoinHub" style="margin-top:10px;width:100%">Join hub</button>
+        </div>
+
+        <div style="height:12px"></div>
+        <div class="list" id="hubList"></div>
+      </div>
+
+      <div class="card" style="grid-column:1 / -1">
+        <h2>AI Assistant (serverless)</h2>
+        <div class="row">
+          <div>
+            <label>Model</label>
+            <select id="modelSel">
+              <option value="openai/gpt-4o-mini">OpenAI: gpt-4o-mini</option>
+              <option value="anthropic/claude-3.5-sonnet">Claude: 3.5 Sonnet</option>
+              <option value="anthropic/claude-3.5-haiku">Claude: 3.5 Haiku</option>
+            </select>
+          </div>
+          <div>
+            <label>Hub context (optional)</label>
+            <input id="hubContext" placeholder="Paste hub id or name" />
+          </div>
+        </div>
+        <label>Your message</label>
+        <textarea id="aiMsg" placeholder="Ask about goals, distribution, student progress, etc..."></textarea>
+        <button class="primary" id="btnAsk" style="margin-top:10px">Ask AI</button>
+        <label>Response</label>
+        <textarea id="aiOut" readonly></textarea>
+        <div class="muted">Backend route: <code>/api/ai-chat</code>. Configure env: <code>AI_API_KEY</code>, <code>AI_BASE_URL</code>, optional <code>AI_DEFAULT_MODEL</code>. For OpenRouter set base URL to <code>https://openrouter.ai/api/v1</code>.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+  const SUPABASE_URL = window.SUPABASE_URL || '';
+  const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || '';
+  const supabase = (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY)
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
+  const $ = (id)=>document.getElementById(id);
+  function toast(msg,type='info'){
+    const wrap=$('toast');
+    const d=document.createElement('div');
+    d.className=`t ${type==='error'?'err':type}`;
+    d.textContent=msg;
+    wrap.appendChild(d);
+    setTimeout(()=>{d.remove();},4500);
+  }
+
+  function mustSupabase(){
+    if(!supabase){
+      toast('Supabase not configured: set window.SUPABASE_URL and window.SUPABASE_ANON_KEY', 'error');
+      throw new Error('Supabase not configured');
+    }
+  }
+
+  async function refreshUI(){
+    $('hubList').innerHTML='';
+    $('hubHint').textContent='';
+    $('teacherTools').classList.add('hidden');
+    $('studentTools').classList.add('hidden');
+
+    if(!supabase){
+      $('authPill').textContent='Supabase not configured';
+      $('hubHint').textContent='Configure Supabase keys in index.html before using.';
+      return;
+    }
+
+    const { data } = await supabase.auth.getSession();
+    const user = data?.session?.user;
+    if(!user){
+      $('authPill').textContent='Signed out';
+      $('hubHint').textContent='Sign in to see hubs.';
+      return;
+    }
+
+    const role = $('roleSel').value;
+    $('authPill').textContent=`Signed in: ${user.email || user.id} (${role})`;
+    if(role==='teacher') $('teacherTools').classList.remove('hidden');
+    if(role==='student') $('studentTools').classList.remove('hidden');
+
+    // Ensure profile exists
+    await supabase.from('profiles').upsert({ id:user.id, email:user.email || null, full_name:user.user_metadata?.full_name || user.user_metadata?.name || null }, { onConflict:'id' });
+
+    // List hubs via memberships
+    const { data: memberships, error } = await supabase
+      .from('hub_memberships')
+      .select('role, can_suggest_goal, hubs(id,name,join_code,owner_id,created_at)')
+      .order('created_at', { ascending:false });
+
+    if(error){ toast(error.message,'error'); return; }
+
+    const list = memberships || [];
+    if(list.length===0){ $('hubHint').textContent='No hubs yet. Create or join one.'; return; }
+
+    for(const m of list){
+      const hub=m.hubs;
+      if(!hub) continue;
+      const div=document.createElement('div');
+      div.className='hub';
+      const left=document.createElement('div');
+      left.innerHTML=`<strong>${hub.name}</strong><small>Role: ${m.role}${m.role==='teacher' ? ` | Code: ${hub.join_code}` : ''}</small>`;
+      const btn=document.createElement('button');
+      btn.textContent='Open';
+      btn.addEventListener('click',()=>{
+        toast(`Opened hub: ${hub.name}`, 'ok');
+      });
+      div.appendChild(left);
+      div.appendChild(btn);
+      $('hubList').appendChild(div);
+    }
+  }
+
+  $('btnSignIn').addEventListener('click', async ()=>{
+    try{
+      mustSupabase();
+      const role=$('roleSel').value;
+      sessionStorage.setItem('pendingRole', role);
+      await supabase.auth.signInWithOAuth({
+        provider:'google',
+        options:{ redirectTo: window.location.origin }
+      });
+    }catch(e){ toast(e.message || String(e), 'error'); }
+  });
+
+  $('btnSignOut').addEventListener('click', async ()=>{
+    try{ mustSupabase(); await supabase.auth.signOut(); toast('Signed out','ok'); await refreshUI(); }
+    catch(e){ toast(e.message || String(e),'error'); }
+  });
+
+  $('btnCreateHub').addEventListener('click', async ()=>{
+    try{
+      mustSupabase();
+      const name=$('hubName').value.trim();
+      if(!name){ toast('Enter hub name','error'); return; }
+      const { data } = await supabase.auth.getSession();
+      const user=data?.session?.user;
+      if(!user){ toast('Sign in first','error'); return; }
+
+      const join_code = Array.from({length:6},()=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random()*32)]).join('');
+      const { data: hub, error: hubErr } = await supabase
+        .from('hubs')
+        .insert({ name, owner_id:user.id, join_code })
+        .select('id')
+        .single();
+      if(hubErr) throw hubErr;
+
+      const { error: memErr } = await supabase
+        .from('hub_memberships')
+        .insert({ hub_id: hub.id, user_id: user.id, role: 'teacher', can_suggest_goal: true });
+      if(memErr) throw memErr;
+
+      $('hubName').value='';
+      toast('Hub created','ok');
+      await refreshUI();
+    }catch(e){ toast(e.message || String(e),'error'); }
+  });
+
+  $('btnJoinHub').addEventListener('click', async ()=>{
+    try{
+      mustSupabase();
+      const code=$('joinCode').value.trim().toUpperCase();
+      if(!code){ toast('Enter join code','error'); return; }
+      const { data } = await supabase.auth.getSession();
+      const user=data?.session?.user;
+      if(!user){ toast('Sign in first','error'); return; }
+
+      const { data: res, error } = await supabase.rpc('join_hub_by_code', { p_code: code });
+      if(error) throw error;
+      toast(res?.message || 'Joined hub','ok');
+      $('joinCode').value='';
+      await refreshUI();
+    }catch(e){ toast(e.message || String(e),'error'); }
+  });
+
+  $('btnAsk').addEventListener('click', async ()=>{
+    try{
+      const model=$('modelSel').value;
+      const msg=$('aiMsg').value.trim();
+      if(!msg){ toast('Type a message','error'); return; }
+      $('aiOut').value='';
+      const r=await fetch('/api/ai-chat',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({ model, message: msg, hubContext: $('hubContext').value || null })
+      });
+      const text=await r.text();
+      if(!r.ok) throw new Error(text || `HTTP ${r.status}`);
+      const data=JSON.parse(text);
+      $('aiOut').value = data?.text || JSON.stringify(data,null,2);
+    }catch(e){ toast(e.message || String(e), 'error'); }
+  });
+
+  window.addEventListener('unhandledrejection', (e)=>{ toast(e.reason?.message || String(e.reason || e), 'error'); });
+  window.addEventListener('error', (e)=>{ toast(e.message || 'Runtime error', 'error'); });
+
+  (async ()=>{
+    if(supabase){
+      const { data } = await supabase.auth.getSession();
+      if(data?.session?.user){
+        const pendingRole = sessionStorage.getItem('pendingRole');
+        sessionStorage.removeItem('pendingRole');
+        if(pendingRole){
+          await supabase.from('profiles').upsert({ id:data.session.user.id, role: pendingRole }, { onConflict:'id' });
+        }
+      }
+      supabase.auth.onAuthStateChange(()=>{ refreshUI(); });
+    }
+    await refreshUI();
+  })();
+</script>
+</body>
+</html>
